@@ -1,0 +1,6 @@
+[submodule "lib/godot-cpp"]
+	path = lib/godot-cpp
+	url = https://github.com/godotengine/godot-cpp
+[submodule "lib/Syphon-Framework"]
+	path = lib/Syphon-Framework
+	url = https://github.com/Syphon/Syphon-Framework.git
