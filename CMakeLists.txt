@@ -60,6 +60,7 @@ target_compile_options(GodotSyphon PRIVATE
     "-F${CMAKE_BINARY_DIR}"
     -fvisibility=hidden
     -fvisibility-inlines-hidden
+    -fobjc-arc
 )
 
 target_link_options(GodotSyphon PRIVATE "-F${CMAKE_BINARY_DIR}")

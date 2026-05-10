@@ -259,7 +259,6 @@ void SyphonInput::_receive_texture() {
   if (!_rd_texture.is_valid() || _texture_width != width ||
       _texture_height != height) {
     if (!_create_texture(width, height)) {
-      [image release];
       return;
     }
   }
@@ -270,14 +269,12 @@ void SyphonInput::_receive_texture() {
       RenderingDevice::DRIVER_RESOURCE_TEXTURE, _rd_texture, 0));
 
   if (!native) {
-    [image release];
     return;
   }
 
   id<MTLTexture> metal_texture = (__bridge id<MTLTexture>)native;
 
   if (!metal_texture) {
-    [image release];
     return;
   }
 
@@ -289,7 +286,6 @@ void SyphonInput::_receive_texture() {
 
   if (!surface) {
     ERR_PRINT("SyphonInput: Target texture is not IOSurface-backed");
-    [image release];
     return;
   }
 
@@ -315,6 +311,4 @@ void SyphonInput::_receive_texture() {
                     (GLint)height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
-
-  [image release];
 }
