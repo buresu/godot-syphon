@@ -4,9 +4,9 @@
 
 #include "SyphonInput.hh"
 #include "SyphonOutput.hh"
-//#include "SyphonTexture.hpp"
+#include "SyphonTexture.hh"
 
-void initialize_spout_module(ModuleInitializationLevel p_level) {
+void initialize_syphon_module(ModuleInitializationLevel p_level) {
 
   if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
     return;
@@ -14,10 +14,10 @@ void initialize_spout_module(ModuleInitializationLevel p_level) {
 
   ClassDB::register_class<SyphonOutput>();
   ClassDB::register_class<SyphonInput>();
-  //ClassDB::register_class<SyphonTexture>();
+  ClassDB::register_class<SyphonTexture>();
 }
 
-void uninitialize_spout_module(ModuleInitializationLevel p_level) {
+void uninitialize_syphon_module(ModuleInitializationLevel p_level) {
 
   if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
     return;
@@ -27,15 +27,15 @@ void uninitialize_spout_module(ModuleInitializationLevel p_level) {
 extern "C" {
 
 GDExtensionBool GDE_EXPORT
-spout_library_init(GDExtensionInterfaceGetProcAddress p_get_proc_address,
-                   const GDExtensionClassLibraryPtr p_library,
-                   GDExtensionInitialization *r_initialization) {
+syphon_library_init(GDExtensionInterfaceGetProcAddress p_get_proc_address,
+                    const GDExtensionClassLibraryPtr p_library,
+                    GDExtensionInitialization *r_initialization) {
 
-  godot::GDExtensionBinding::InitObject init_obj(p_get_proc_address, p_library,
-                                                 r_initialization);
+  godot::GDExtensionBinding::InitObject init_obj(
+      p_get_proc_address, p_library, r_initialization);
 
-  init_obj.register_initializer(initialize_spout_module);
-  init_obj.register_terminator(uninitialize_spout_module);
+  init_obj.register_initializer(initialize_syphon_module);
+  init_obj.register_terminator(uninitialize_syphon_module);
   init_obj.set_minimum_library_initialization_level(
       MODULE_INITIALIZATION_LEVEL_SCENE);
 
