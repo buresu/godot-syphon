@@ -14,10 +14,10 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 [application]
 
-config/name="godot-spout demo"
+config/name="godot-syphon demo"
 run/main_scene="uid://coutputdemo1"
 config/features=PackedStringArray("4.6", "Forward Plus")
 
 [rendering]
 
-rendering_device/driver.windows="d3d12"
+rendering_device/driver.macos="metal"

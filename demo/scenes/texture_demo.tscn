@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://bvnp8e3dfomj2"]
 
 [ext_resource type="Script" uid="uid://c23eg660mhb8w" path="res://scripts/texture_demo.gd" id="1_txdmo"]
-[ext_resource type="Texture2D" uid="uid://chkxm4b7q3pwt" path="res://textures/spout_texture.tres" id="2_spttx"]
+[ext_resource type="Texture2D" uid="uid://cn7w8plqkphvh" path="res://textures/syphon_texture.tres" id="2_syptx"]
 
 [node name="TextureDemo" type="Control" unique_id=700000001]
 layout_mode = 3
@@ -19,7 +19,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-texture = ExtResource("2_spttx")
+texture = ExtResource("2_syptx")
 expand_mode = 3
 stretch_mode = 6
 

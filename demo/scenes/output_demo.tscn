@@ -12,7 +12,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_sndr")
 
-[node name="SpoutOutput" type="SpoutOutput" parent="." unique_id=852203754]
+[node name="SyphonOutput" type="SyphonOutput" parent="." unique_id=852203754]
 texture = ExtResource("3_vptex")
 
 [node name="SubViewportContainer" type="SubViewportContainer" parent="." unique_id=1795130122]
@@ -50,7 +50,7 @@ offset_bottom = 32.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_font_sizes/font_size = 32
-text = "Sending: godot-spout"
+text = "Sending: godot-syphon"
 horizontal_alignment = 1
 vertical_alignment = 1
 
