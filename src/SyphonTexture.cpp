@@ -1,4 +1,4 @@
-#include "SyphonTexture.hpp"
+#include "SyphonTexture.hh"
 
 #include <godot_cpp/classes/rd_texture_format.hpp>
 #include <godot_cpp/classes/rd_texture_view.hpp>
