@@ -64,6 +64,12 @@ bool SyphonTexture::_create_client() {
 
   _release_client();
 
+  auto rs = RenderingServer::get_singleton();
+  if (rs->get_current_rendering_driver_name() != "metal") {
+    ERR_PRINT("SyphonTexture: Only the Metal rendering driver is supported.");
+    return false;
+  }
+
   if (!g_texture_gl_context) {
 
     CGLPixelFormatAttribute attrs[] = {

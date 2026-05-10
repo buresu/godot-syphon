@@ -76,6 +76,12 @@ bool SyphonOutput::_create_server() {
 
   _release_server();
 
+  auto rs = RenderingServer::get_singleton();
+  if (rs->get_current_rendering_driver_name() != "metal") {
+    ERR_PRINT("SyphonOutput: Only the Metal rendering driver is supported.");
+    return false;
+  }
+
   // Create the shared GL context on first use.
   if (!g_output_gl_context) {
 

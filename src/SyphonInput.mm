@@ -93,6 +93,12 @@ bool SyphonInput::_create_client() {
 
   _release_client();
 
+  auto rs = RenderingServer::get_singleton();
+  if (rs->get_current_rendering_driver_name() != "metal") {
+    ERR_PRINT("SyphonInput: Only the Metal rendering driver is supported.");
+    return false;
+  }
+
   // Create the shared GL context and GL objects on first use.
   if (!g_input_gl_context) {
 
