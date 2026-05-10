@@ -49,7 +49,7 @@ add_library(GodotSyphon SHARED ${SOURCES} ${INCLUDES})
 
 set_target_properties(GodotSyphon PROPERTIES
     PREFIX "lib"
-    OUTPUT_NAME "godot-spyhon.$<IF:$<PLATFORM_ID:Windows>,windows,$<IF:$<PLATFORM_ID:Darwin>,macos,linux>>.$<IF:$<CONFIG:Debug>,debug,release>.${ARCH}"
+    OUTPUT_NAME "godot-syphon.$<IF:$<PLATFORM_ID:Darwin>,macos,linux>.$<IF:$<CONFIG:Debug>,debug,release>.${ARCH}"
 )
 
 add_dependencies(GodotSyphon Syphon)
