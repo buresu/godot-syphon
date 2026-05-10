@@ -1,11 +1,11 @@
-# godot-spout
-Godot Spout Addon via GDExtension  
-Only Forward+ rendering (D3D12) is supported.  
+# godot-syphon
+Godot Syphon Addon via GDExtension  
+Only Forward+ rendering (Metal) is supported.  
 
 # Build
 ```
-git clone --recursive https://github.com/buresu/godot-spout.git
-cd godot-spout
+git clone --recursive https://github.com/buresu/godot-syphon.git
+cd godot-syphon
 mkdir build && cd build
 cmake -G "Visual Studio 18 2026" ..
 cmake --build . --config [Debug|Release] --target install
