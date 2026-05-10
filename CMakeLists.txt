@@ -33,7 +33,7 @@ ExternalProject_Add(
         xcodebuild
         -project Syphon.xcodeproj
         -scheme Syphon
-        -configuration $<IF:$<CONFIG:Debug>,Debug,Release>
+        -configuration Release
         CONFIGURATION_BUILD_DIR=${CMAKE_BINARY_DIR}
         build
     BUILD_IN_SOURCE TRUE
