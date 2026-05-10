@@ -30,13 +30,12 @@ protected:
     void _receive_texture();
 
 private:
-    // Objective-C Syphon client
     void *_client = nullptr;
 
-    // Godot RD texture
     RID _rd_texture;
+    uint32_t _texture_width = 0;
+    uint32_t _texture_height = 0;
 
-    // Properties
     String _server_name;
     Ref<Texture2DRD> _texture;
 };
