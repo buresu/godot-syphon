@@ -56,7 +56,11 @@ add_dependencies(GodotSyphon Syphon)
 
 target_compile_definitions(GodotSyphon PRIVATE GL_SILENCE_DEPRECATION)
 
-target_compile_options(GodotSyphon PRIVATE "-F${CMAKE_BINARY_DIR}")
+target_compile_options(GodotSyphon PRIVATE
+    "-F${CMAKE_BINARY_DIR}"
+    -fvisibility=hidden
+    -fvisibility-inlines-hidden
+)
 
 target_link_options(GodotSyphon PRIVATE "-F${CMAKE_BINARY_DIR}")
 
