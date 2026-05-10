@@ -7,8 +7,8 @@ Only Forward+ rendering (Metal) is supported.
 git clone --recursive https://github.com/buresu/godot-syphon.git
 cd godot-syphon
 mkdir build && cd build
-cmake -G "Visual Studio 18 2026" ..
-cmake --build . --config [Debug|Release] --target install
+cmake .. -DCMAKE_BUILD_TYPE=[Debug|Release]
+cmake --build . --target install
 ```
 
 # License
