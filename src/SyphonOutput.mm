@@ -6,20 +6,10 @@
 
 #import <AppKit/AppKit.h>
 #import <Foundation/Foundation.h>
-#import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
-#import <OpenGL/OpenGL.h>
-#import <OpenGL/gl3.h>
 #import <Syphon/Syphon.h>
 
 using namespace godot;
-
-// Shared GL context and texture for all SyphonOutput instances.
-// Created once on first use and kept alive for the process lifetime.
-namespace {
-CGLContextObj g_output_gl_context = nullptr;
-GLuint g_output_gl_tex = 0;
-} // namespace
 
 void SyphonOutput::_bind_methods() {
 
@@ -82,51 +72,28 @@ bool SyphonOutput::_create_server() {
     return false;
   }
 
-  // Create the shared GL context on first use.
-  if (!g_output_gl_context) {
-
-    CGLPixelFormatAttribute attrs[] = {
-        kCGLPFAOpenGLProfile,
-        (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core,
-        (CGLPixelFormatAttribute)0};
-
-    CGLPixelFormatObj pix;
-    GLint npix;
-    CGLChoosePixelFormat(attrs, &pix, &npix);
-
-    if (!pix) {
-      ERR_PRINT("SyphonOutput: Failed to create pixel format");
-      return false;
-    }
-
-    CGLCreateContext(pix, nullptr, &g_output_gl_context);
-    CGLReleasePixelFormat(pix);
-
-    if (!g_output_gl_context) {
-      ERR_PRINT("SyphonOutput: Failed to create GL context");
-      return false;
-    }
-
-    CGLSetCurrentContext(g_output_gl_context);
-
-    glGenTextures(1, &g_output_gl_tex);
-    glBindTexture(GL_TEXTURE_RECTANGLE, g_output_gl_tex);
-    glTexParameteri(GL_TEXTURE_RECTANGLE, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_RECTANGLE, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  auto rd = rs->get_rendering_device();
+  if (!rd) {
+    return false;
   }
 
-  CGLSetCurrentContext(g_output_gl_context);
+  id<MTLDevice> device = (__bridge id<MTLDevice>)reinterpret_cast<void *>(
+      rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_LOGICAL_DEVICE,
+                              RID(), 0));
+
+  if (!device) {
+    ERR_PRINT("SyphonOutput: Failed to get Metal device");
+    return false;
+  }
 
   NSString *name =
       [NSString stringWithUTF8String:_server_name.utf8().get_data()];
 
-  SyphonOpenGLServer *server = [[SyphonOpenGLServer alloc]
-      initWithName:name
-           context:g_output_gl_context
-           options:nil];
+  SyphonMetalServer *server =
+      [[SyphonMetalServer alloc] initWithName:name device:device options:nil];
 
   if (!server) {
-    ERR_PRINT("SyphonOutput: Failed to create SyphonOpenGLServer");
+    ERR_PRINT("SyphonOutput: Failed to create SyphonMetalServer");
     return false;
   }
 
@@ -138,8 +105,7 @@ bool SyphonOutput::_create_server() {
 void SyphonOutput::_release_server() {
 
   if (_server) {
-    SyphonOpenGLServer *server =
-        (__bridge_transfer SyphonOpenGLServer *)_server;
+    SyphonMetalServer *server = (__bridge_transfer SyphonMetalServer *)_server;
     [server stop];
     _server = nullptr;
   }
@@ -183,39 +149,27 @@ void SyphonOutput::_publish_texture() {
     return;
   }
 
-  IOSurfaceRef surface = nullptr;
-
-  if ([metal_texture respondsToSelector:@selector(iosurface)]) {
-    surface = metal_texture.iosurface;
-  }
-
-  if (!surface) {
-    ERR_PRINT("SyphonOutput: Texture is not IOSurface-backed");
+  id<MTLCommandQueue> command_queue =
+      (__bridge id<MTLCommandQueue>)reinterpret_cast<void *>(
+          rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_COMMAND_QUEUE,
+                                  RID(), 0));
+  if (!command_queue) {
+    ERR_PRINT("SyphonOutput: Failed to get Metal command queue");
     return;
   }
 
-  size_t width = IOSurfaceGetWidth(surface);
-  size_t height = IOSurfaceGetHeight(surface);
-
-  CGLSetCurrentContext(g_output_gl_context);
-
-  glBindTexture(GL_TEXTURE_RECTANGLE, g_output_gl_tex);
-
-  CGLError err = CGLTexImageIOSurface2D(
-      g_output_gl_context, GL_TEXTURE_RECTANGLE, GL_RGBA, (GLsizei)width,
-      (GLsizei)height, GL_BGRA, GL_UNSIGNED_INT_8_8_8_8_REV, surface, 0);
-
-  if (err != kCGLNoError) {
-    ERR_PRINT(String("SyphonOutput: CGLTexImageIOSurface2D failed: ") +
-              String(CGLErrorString(err)));
+  id<MTLCommandBuffer> command_buffer = [command_queue commandBuffer];
+  if (!command_buffer) {
+    ERR_PRINT("SyphonOutput: Failed to create Metal command buffer");
     return;
   }
 
-  SyphonOpenGLServer *server = (__bridge SyphonOpenGLServer *)_server;
+  SyphonMetalServer *server = (__bridge SyphonMetalServer *)_server;
 
-  [server publishFrameTexture:g_output_gl_tex
-               textureTarget:GL_TEXTURE_RECTANGLE
-                 imageRegion:NSMakeRect(0, 0, width, height)
-           textureDimensions:NSMakeSize(width, height)
-                     flipped:NO];
+  [server publishFrameTexture:metal_texture
+              onCommandBuffer:command_buffer
+                  imageRegion:NSMakeRect(0, 0, metal_texture.width,
+                                         metal_texture.height)
+                      flipped:YES];
+  [command_buffer commit];
 }
