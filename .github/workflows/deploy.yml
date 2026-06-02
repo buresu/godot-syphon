@@ -1,11 +1,8 @@
-name: Build and Deploy
+name: Deploy
 
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  pull_request:
-    branches: [main]
 
 jobs:
   build:
@@ -16,7 +13,7 @@ jobs:
         include:
           - os: macos-latest
             arch: arm64
-          - os: macos-13
+          - os: macos-26-intel
             arch: x86_64
 
     runs-on: ${{ matrix.os }}
@@ -44,7 +41,6 @@ jobs:
   deploy:
     name: Deploy
     needs: build
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
