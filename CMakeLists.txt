@@ -42,8 +42,14 @@ ExternalProject_Add(
 
 enable_language(OBJCXX)
 
-file(GLOB_RECURSE INCLUDES "src/*[.hh|.hpp]")
-file(GLOB_RECURSE SOURCES "src/*[.mm|.cpp]")
+file(GLOB_RECURSE INCLUDES
+    "src/*.hh"
+    "src/*.hpp"
+)
+file(GLOB_RECURSE SOURCES
+    "src/*.mm"
+    "src/*.cpp"
+)
 
 add_library(GodotSyphon SHARED ${SOURCES} ${INCLUDES})
 
