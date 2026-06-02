@@ -7,21 +7,23 @@
 #include <godot_cpp/core/class_db.hpp>
 
 #import <Foundation/Foundation.h>
-#import <IOSurface/IOSurface.h>
 #import <Metal/Metal.h>
-#import <OpenGL/OpenGL.h>
-#import <OpenGL/gl3.h>
 #import <Syphon/Syphon.h>
+#include <simd/simd.h>
 
 using namespace godot;
 
-// Shared GL objects for all SyphonInput instances.
-// The GL context is passed to each SyphonOpenGLClient at init time.
 namespace {
-CGLContextObj g_input_gl_context = nullptr;
-GLuint g_input_gl_target_tex = 0;
-GLuint g_input_read_fbo = 0;
-GLuint g_input_draw_fbo = 0;
+enum {
+  SYPHON_VERTEX_INPUT_INDEX_VERTICES = 0,
+  SYPHON_VERTEX_INPUT_INDEX_VIEWPORT_SIZE = 1,
+  SYPHON_TEXTURE_INDEX_ZERO = 0,
+};
+
+struct SyphonTextureVertex {
+  vector_float2 position;
+  vector_float2 texture_coordinate;
+};
 } // namespace
 
 void SyphonInput::_bind_methods() {
@@ -57,6 +59,11 @@ SyphonInput::~SyphonInput() {
 
   _release_client();
   _release_texture();
+
+  if (_pipeline_state) {
+    CFRelease(_pipeline_state);
+    _pipeline_state = nullptr;
+  }
 }
 
 String SyphonInput::get_server_name() const {
@@ -99,36 +106,52 @@ bool SyphonInput::_create_client() {
     return false;
   }
 
-  // Create the shared GL context and GL objects on first use.
-  if (!g_input_gl_context) {
+  auto rd = rs->get_rendering_device();
+  if (!rd) {
+    return false;
+  }
 
-    CGLPixelFormatAttribute attrs[] = {
-        kCGLPFAOpenGLProfile,
-        (CGLPixelFormatAttribute)kCGLOGLPVersion_3_2_Core,
-        (CGLPixelFormatAttribute)0};
+  id<MTLDevice> device = (__bridge id<MTLDevice>)reinterpret_cast<void *>(
+      rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_LOGICAL_DEVICE,
+                              RID(), 0));
+  if (!device) {
+    ERR_PRINT("SyphonInput: Failed to get Metal device");
+    return false;
+  }
 
-    CGLPixelFormatObj pix;
-    GLint npix;
-    CGLChoosePixelFormat(attrs, &pix, &npix);
-
-    if (!pix) {
-      ERR_PRINT("SyphonInput: Failed to create pixel format");
+  if (!_pipeline_state) {
+    NSError *error = nil;
+    NSBundle *bundle = [NSBundle bundleForClass:[SyphonMetalClient class]];
+    id<MTLLibrary> library = [device newDefaultLibraryWithBundle:bundle
+                                                           error:&error];
+    if (!library) {
+      const char *description =
+          error ? error.localizedDescription.UTF8String : "unknown error";
+      ERR_PRINT(String("SyphonInput: Failed to load Metal library: ") +
+                String(description));
       return false;
     }
 
-    CGLCreateContext(pix, nullptr, &g_input_gl_context);
-    CGLReleasePixelFormat(pix);
+    MTLRenderPipelineDescriptor *descriptor =
+        [MTLRenderPipelineDescriptor new];
+    descriptor.label = @"SyphonInput Flip Pipeline";
+    descriptor.vertexFunction =
+        [library newFunctionWithName:@"textureToScreenVertexShader"];
+    descriptor.fragmentFunction =
+        [library newFunctionWithName:@"textureToScreenSamplingShader"];
+    descriptor.colorAttachments[0].pixelFormat = MTLPixelFormatBGRA8Unorm;
 
-    if (!g_input_gl_context) {
-      ERR_PRINT("SyphonInput: Failed to create GL context");
+    id<MTLRenderPipelineState> pipeline =
+        [device newRenderPipelineStateWithDescriptor:descriptor error:&error];
+    if (!pipeline) {
+      const char *description =
+          error ? error.localizedDescription.UTF8String : "unknown error";
+      ERR_PRINT(String("SyphonInput: Failed to create Metal pipeline: ") +
+                String(description));
       return false;
     }
 
-    CGLSetCurrentContext(g_input_gl_context);
-
-    glGenTextures(1, &g_input_gl_target_tex);
-    glGenFramebuffers(1, &g_input_read_fbo);
-    glGenFramebuffers(1, &g_input_draw_fbo);
+    _pipeline_state = (void *)CFBridgingRetain(pipeline);
   }
 
   NSArray *servers = [[SyphonServerDirectory sharedDirectory] servers];
@@ -150,11 +173,11 @@ bool SyphonInput::_create_client() {
     return false;
   }
 
-  SyphonOpenGLClient *client =
-      [[SyphonOpenGLClient alloc] initWithServerDescription:selected
-                                                    context:g_input_gl_context
-                                                    options:nil
-                                            newFrameHandler:nil];
+  SyphonMetalClient *client =
+      [[SyphonMetalClient alloc] initWithServerDescription:selected
+                                                    device:device
+                                                   options:nil
+                                           newFrameHandler:nil];
 
   if (!client) {
     return false;
@@ -168,8 +191,7 @@ bool SyphonInput::_create_client() {
 void SyphonInput::_release_client() {
 
   if (_client) {
-    SyphonOpenGLClient *client =
-        (__bridge_transfer SyphonOpenGLClient *)_client;
+    SyphonMetalClient *client = (__bridge_transfer SyphonMetalClient *)_client;
     [client stop];
     _client = nullptr;
   }
@@ -187,7 +209,7 @@ bool SyphonInput::_create_texture(uint32_t p_width, uint32_t p_height) {
 
   Ref<RDTextureFormat> fmt;
   fmt.instantiate();
-  fmt->set_format(RenderingDevice::DATA_FORMAT_R8G8B8A8_UNORM);
+  fmt->set_format(RenderingDevice::DATA_FORMAT_B8G8R8A8_UNORM);
   fmt->set_width(p_width);
   fmt->set_height(p_height);
   fmt->set_depth(1);
@@ -196,6 +218,7 @@ bool SyphonInput::_create_texture(uint32_t p_width, uint32_t p_height) {
   fmt->set_texture_type(RenderingDevice::TEXTURE_TYPE_2D);
   fmt->set_samples(RenderingDevice::TEXTURE_SAMPLES_1);
   fmt->set_usage_bits(RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT |
+                      RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT |
                       RenderingDevice::TEXTURE_USAGE_CAN_UPDATE_BIT |
                       RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
 
@@ -250,16 +273,15 @@ void SyphonInput::_receive_texture() {
     }
   }
 
-  SyphonOpenGLClient *client = (__bridge SyphonOpenGLClient *)_client;
-  SyphonOpenGLImage *image = [client newFrameImage];
+  SyphonMetalClient *client = (__bridge SyphonMetalClient *)_client;
+  id<MTLTexture> source_texture = [client newFrameImage];
 
-  if (!image) {
+  if (!source_texture) {
     return;
   }
 
-  GLuint tex = image.textureName;
-  uint32_t width = (uint32_t)image.textureSize.width;
-  uint32_t height = (uint32_t)image.textureSize.height;
+  uint32_t width = (uint32_t)source_texture.width;
+  uint32_t height = (uint32_t)source_texture.height;
 
   // Recreate the RD texture if the resolution changed.
   if (!_rd_texture.is_valid() || _texture_width != width ||
@@ -278,43 +300,70 @@ void SyphonInput::_receive_texture() {
     return;
   }
 
-  id<MTLTexture> metal_texture = (__bridge id<MTLTexture>)native;
+  id<MTLTexture> target_texture = (__bridge id<MTLTexture>)native;
 
-  if (!metal_texture) {
+  if (!target_texture) {
     return;
   }
 
-  IOSurfaceRef surface = nullptr;
-
-  if ([metal_texture respondsToSelector:@selector(iosurface)]) {
-    surface = metal_texture.iosurface;
-  }
-
-  if (!surface) {
-    ERR_PRINT("SyphonInput: Target texture is not IOSurface-backed");
+  id<MTLCommandQueue> command_queue =
+      (__bridge id<MTLCommandQueue>)reinterpret_cast<void *>(
+          rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_COMMAND_QUEUE,
+                                  RID(), 0));
+  if (!command_queue) {
+    ERR_PRINT("SyphonInput: Failed to get Metal command queue");
     return;
   }
 
-  CGLSetCurrentContext(g_input_gl_context);
+  id<MTLCommandBuffer> command_buffer = [command_queue commandBuffer];
+  if (!command_buffer) {
+    ERR_PRINT("SyphonInput: Failed to create Metal command buffer");
+    return;
+  }
 
-  // Bind the IOSurface-backed Metal texture to the shared GL target texture.
-  glBindTexture(GL_TEXTURE_RECTANGLE, g_input_gl_target_tex);
-  CGLTexImageIOSurface2D(g_input_gl_context, GL_TEXTURE_RECTANGLE, GL_RGBA,
-                         (GLsizei)width, (GLsizei)height, GL_BGRA,
-                         GL_UNSIGNED_INT_8_8_8_8_REV, surface, 0);
+  id<MTLRenderPipelineState> pipeline =
+      (__bridge id<MTLRenderPipelineState>)_pipeline_state;
+  if (!pipeline) {
+    return;
+  }
 
-  // Blit from Syphon's GL texture into the IOSurface-backed target texture,
-  // which simultaneously writes into the Metal texture backing the same surface.
-  glBindFramebuffer(GL_READ_FRAMEBUFFER, g_input_read_fbo);
-  glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                         GL_TEXTURE_RECTANGLE, tex, 0);
+  const float half_width = (float)width / 2.0f;
+  const float half_height = (float)height / 2.0f;
+  const SyphonTextureVertex quad_vertices[] = {
+      {{half_width, half_height}, {1.0f, 1.0f}},
+      {{-half_width, half_height}, {0.0f, 1.0f}},
+      {{-half_width, -half_height}, {0.0f, 0.0f}},
+      {{half_width, half_height}, {1.0f, 1.0f}},
+      {{-half_width, -half_height}, {0.0f, 0.0f}},
+      {{half_width, -half_height}, {1.0f, 0.0f}},
+  };
+  vector_uint2 viewport_size = simd_make_uint2(width, height);
 
-  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, g_input_draw_fbo);
-  glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
-                         GL_TEXTURE_RECTANGLE, g_input_gl_target_tex, 0);
+  MTLRenderPassDescriptor *render_pass =
+      [MTLRenderPassDescriptor renderPassDescriptor];
+  render_pass.colorAttachments[0].texture = target_texture;
+  render_pass.colorAttachments[0].loadAction = MTLLoadActionClear;
+  render_pass.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0);
+  render_pass.colorAttachments[0].storeAction = MTLStoreActionStore;
 
-  glBlitFramebuffer(0, 0, (GLint)width, (GLint)height, 0, 0, (GLint)width,
-                    (GLint)height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  id<MTLRenderCommandEncoder> render_encoder =
+      [command_buffer renderCommandEncoderWithDescriptor:render_pass];
+  [render_encoder setViewport:(MTLViewport){0, 0, (double)width,
+                                            (double)height, -1.0, 1.0}];
+  [render_encoder setRenderPipelineState:pipeline];
+  [render_encoder setVertexBytes:quad_vertices
+                          length:sizeof(quad_vertices)
+                         atIndex:SYPHON_VERTEX_INPUT_INDEX_VERTICES];
+  [render_encoder setVertexBytes:&viewport_size
+                          length:sizeof(viewport_size)
+                         atIndex:SYPHON_VERTEX_INPUT_INDEX_VIEWPORT_SIZE];
+  [render_encoder setFragmentTexture:source_texture
+                              atIndex:SYPHON_TEXTURE_INDEX_ZERO];
+  [render_encoder drawPrimitives:MTLPrimitiveTypeTriangle
+                     vertexStart:0
+                     vertexCount:6];
+  [render_encoder endEncoding];
 
-  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  [command_buffer commit];
+  [command_buffer waitUntilCompleted];
 }

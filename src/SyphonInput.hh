@@ -31,6 +31,7 @@ protected:
 
 private:
     void *_client = nullptr;
+    void *_pipeline_state = nullptr;
 
     RID _rd_texture;
     uint32_t _texture_width = 0;
