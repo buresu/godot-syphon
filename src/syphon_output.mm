@@ -1,4 +1,4 @@
-#include "SyphonOutput.hh"
+#include "syphon_output.hh"
 
 #include <godot_cpp/classes/rendering_device.hpp>
 #include <godot_cpp/classes/rendering_server.hpp>

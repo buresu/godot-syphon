@@ -1,4 +1,4 @@
-#include "SyphonInput.hh"
+#include "syphon_texture.hh"
 
 #include <godot_cpp/classes/rd_texture_format.hpp>
 #include <godot_cpp/classes/rd_texture_view.hpp>
@@ -26,36 +26,29 @@ struct SyphonTextureVertex {
 };
 } // namespace
 
-void SyphonInput::_bind_methods() {
+void SyphonTexture::_bind_methods() {
 
   ClassDB::bind_method(D_METHOD("get_server_name"),
-                       &SyphonInput::get_server_name);
+                       &SyphonTexture::get_server_name);
   ClassDB::bind_method(D_METHOD("set_server_name", "name"),
-                       &SyphonInput::set_server_name);
-  ClassDB::bind_method(D_METHOD("get_texture"), &SyphonInput::get_texture);
-  ClassDB::bind_method(D_METHOD("set_texture", "texture"),
-                       &SyphonInput::set_texture);
+                       &SyphonTexture::set_server_name);
 
-  ClassDB::add_property("SyphonInput", {Variant::STRING, "server_name"},
+  ClassDB::add_property("SyphonTexture", {Variant::STRING, "server_name"},
                         "set_server_name", "get_server_name");
-  ClassDB::add_property(
-      "SyphonInput",
-      {Variant::OBJECT, "texture", PROPERTY_HINT_RESOURCE_TYPE, "Texture2DRD"},
-      "set_texture", "get_texture");
 }
 
-SyphonInput::SyphonInput() {
+SyphonTexture::SyphonTexture() {
 
   RenderingServer::get_singleton()->connect(
       "frame_pre_draw",
-      callable_mp(this, &SyphonInput::_receive_texture));
+      callable_mp(this, &SyphonTexture::_receive_texture));
 }
 
-SyphonInput::~SyphonInput() {
+SyphonTexture::~SyphonTexture() {
 
   RenderingServer::get_singleton()->disconnect(
       "frame_pre_draw",
-      callable_mp(this, &SyphonInput::_receive_texture));
+      callable_mp(this, &SyphonTexture::_receive_texture));
 
   _release_client();
   _release_texture();
@@ -66,43 +59,22 @@ SyphonInput::~SyphonInput() {
   }
 }
 
-String SyphonInput::get_server_name() const {
+String SyphonTexture::get_server_name() const {
   return _server_name;
 }
 
-void SyphonInput::set_server_name(String p_name) {
+void SyphonTexture::set_server_name(String p_name) {
   _server_name = p_name;
   _release_client();
 }
 
-Ref<Texture2DRD> SyphonInput::get_texture() const {
-  return _texture;
-}
-
-void SyphonInput::set_texture(Ref<Texture2DRD> p_texture) {
-
-  if (_texture == p_texture) {
-    return;
-  }
-
-  if (_texture.is_valid()) {
-    _texture->set_texture_rd_rid(RID());
-  }
-
-  _texture = p_texture;
-
-  if (_texture.is_valid() && _rd_texture.is_valid()) {
-    _texture->set_texture_rd_rid(_rd_texture);
-  }
-}
-
-bool SyphonInput::_create_client() {
+bool SyphonTexture::_create_client() {
 
   _release_client();
 
   auto rs = RenderingServer::get_singleton();
   if (rs->get_current_rendering_driver_name() != "metal") {
-    ERR_PRINT("SyphonInput: Only the Metal rendering driver is supported.");
+    ERR_PRINT("SyphonTexture: Only the Metal rendering driver is supported.");
     return false;
   }
 
@@ -115,7 +87,7 @@ bool SyphonInput::_create_client() {
       rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_LOGICAL_DEVICE,
                               RID(), 0));
   if (!device) {
-    ERR_PRINT("SyphonInput: Failed to get Metal device");
+    ERR_PRINT("SyphonTexture: Failed to get Metal device");
     return false;
   }
 
@@ -127,14 +99,14 @@ bool SyphonInput::_create_client() {
     if (!library) {
       const char *description =
           error ? error.localizedDescription.UTF8String : "unknown error";
-      ERR_PRINT(String("SyphonInput: Failed to load Metal library: ") +
+      ERR_PRINT(String("SyphonTexture: Failed to load Metal library: ") +
                 String(description));
       return false;
     }
 
     MTLRenderPipelineDescriptor *descriptor =
         [MTLRenderPipelineDescriptor new];
-    descriptor.label = @"SyphonInput Flip Pipeline";
+    descriptor.label = @"SyphonTexture Flip Pipeline";
     descriptor.vertexFunction =
         [library newFunctionWithName:@"textureToScreenVertexShader"];
     descriptor.fragmentFunction =
@@ -146,7 +118,7 @@ bool SyphonInput::_create_client() {
     if (!pipeline) {
       const char *description =
           error ? error.localizedDescription.UTF8String : "unknown error";
-      ERR_PRINT(String("SyphonInput: Failed to create Metal pipeline: ") +
+      ERR_PRINT(String("SyphonTexture: Failed to create Metal pipeline: ") +
                 String(description));
       return false;
     }
@@ -188,7 +160,7 @@ bool SyphonInput::_create_client() {
   return true;
 }
 
-void SyphonInput::_release_client() {
+void SyphonTexture::_release_client() {
 
   if (_client) {
     SyphonMetalClient *client = (__bridge_transfer SyphonMetalClient *)_client;
@@ -197,7 +169,7 @@ void SyphonInput::_release_client() {
   }
 }
 
-bool SyphonInput::_create_texture(uint32_t p_width, uint32_t p_height) {
+bool SyphonTexture::_create_texture(uint32_t p_width, uint32_t p_height) {
 
   auto rd = RenderingServer::get_singleton()->get_rendering_device();
 
@@ -234,20 +206,17 @@ bool SyphonInput::_create_texture(uint32_t p_width, uint32_t p_height) {
   _texture_width = p_width;
   _texture_height = p_height;
 
-  if (_texture.is_valid()) {
-    _texture->set_texture_rd_rid(_rd_texture);
-  }
+  // Apply the RD texture directly to self since SyphonTexture IS the texture.
+  set_texture_rd_rid(_rd_texture);
 
   return true;
 }
 
-void SyphonInput::_release_texture() {
+void SyphonTexture::_release_texture() {
 
   if (_rd_texture.is_valid()) {
 
-    if (_texture.is_valid()) {
-      _texture->set_texture_rd_rid(RID());
-    }
+    set_texture_rd_rid(RID());
 
     auto rd = RenderingServer::get_singleton()->get_rendering_device();
 
@@ -261,11 +230,7 @@ void SyphonInput::_release_texture() {
   }
 }
 
-void SyphonInput::_receive_texture() {
-
-  if (_texture.is_null()) {
-    return;
-  }
+void SyphonTexture::_receive_texture() {
 
   if (!_client) {
     if (!_create_client()) {
@@ -283,7 +248,6 @@ void SyphonInput::_receive_texture() {
   uint32_t width = (uint32_t)source_texture.width;
   uint32_t height = (uint32_t)source_texture.height;
 
-  // Recreate the RD texture if the resolution changed.
   if (!_rd_texture.is_valid() || _texture_width != width ||
       _texture_height != height) {
     if (!_create_texture(width, height)) {
@@ -311,13 +275,13 @@ void SyphonInput::_receive_texture() {
           rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_COMMAND_QUEUE,
                                   RID(), 0));
   if (!command_queue) {
-    ERR_PRINT("SyphonInput: Failed to get Metal command queue");
+    ERR_PRINT("SyphonTexture: Failed to get Metal command queue");
     return;
   }
 
   id<MTLCommandBuffer> command_buffer = [command_queue commandBuffer];
   if (!command_buffer) {
-    ERR_PRINT("SyphonInput: Failed to create Metal command buffer");
+    ERR_PRINT("SyphonTexture: Failed to create Metal command buffer");
     return;
   }
 

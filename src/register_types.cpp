@@ -2,9 +2,9 @@
 
 #include <godot_cpp/core/class_db.hpp>
 
-#include "SyphonInput.hh"
-#include "SyphonOutput.hh"
-#include "SyphonTexture.hh"
+#include "syphon_input.hh"
+#include "syphon_output.hh"
+#include "syphon_texture.hh"
 
 void initialize_syphon_module(ModuleInitializationLevel p_level) {
 
