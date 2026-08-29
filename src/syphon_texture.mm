@@ -192,6 +192,7 @@ bool SyphonTexture::_create_texture(uint32_t p_width, uint32_t p_height) {
   fmt->set_usage_bits(RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT |
                       RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT |
                       RenderingDevice::TEXTURE_USAGE_CAN_UPDATE_BIT |
+                      RenderingDevice::TEXTURE_USAGE_CAN_COPY_FROM_BIT |
                       RenderingDevice::TEXTURE_USAGE_CAN_COPY_TO_BIT);
 
   Ref<RDTextureView> view;
