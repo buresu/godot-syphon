@@ -21,6 +21,7 @@ else()
 endif()
 
 # godot-cpp
+set(GODOTCPP_DEFAULT_API_VERSION "4.4")
 add_subdirectory("${PROJECT_SOURCE_DIR}/lib/godot-cpp")
 
 # Syphon
